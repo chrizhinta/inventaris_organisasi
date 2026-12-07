@@ -1,3 +1,131 @@
+
+<?php
+session_start();
+require_once 'koneksi.php';
+
+// Fungsi untuk mengamankan output
+function e($value) {
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+}
+
+// Ambil ID barang dari URL
+$id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+
+if (!$id) {
+    header("Location: index.php");
+    exit;
+}
+
+// Ambil data barang berdasarkan ID
+$query = mysqli_prepare($conn, "SELECT * FROM barang WHERE id_barang = ?");
+mysqli_stmt_bind_param($query, "i", $id);
+mysqli_stmt_execute($query);
+
+$result = mysqli_stmt_get_result($query);
+$barang = mysqli_fetch_assoc($result);
+
+if (!$barang) {
+    header("Location: index.php");
+    exit;
+}
+
+$errors = [];
+
+// Proses ketika form disimpan
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $kode_barang = trim($_POST['kode_barang'] ?? '');
+    $nama_barang = trim($_POST['nama_barang'] ?? '');
+    $kategori = trim($_POST['kategori'] ?? '');
+    $jumlah = trim($_POST['jumlah'] ?? '');
+    $kondisi = trim($_POST['kondisi'] ?? '');
+    $lokasi = trim($_POST['lokasi'] ?? '');
+    $tanggal_pengadaan = trim($_POST['tanggal_pengadaan'] ?? '');
+
+    // Validasi
+    if (
+        $kode_barang === '' ||
+        $nama_barang === '' ||
+        $kategori === '' ||
+        $jumlah === '' ||
+        $kondisi === '' ||
+        $lokasi === ''
+    ) {
+        $errors[] = "Semua data wajib diisi kecuali tanggal pengadaan.";
+    }
+
+    if ($jumlah !== '' && (!ctype_digit($jumlah))) {
+        $errors[] = "Jumlah barang harus berupa angka bulat.";
+    }
+
+    if (empty($errors)) {
+        // Periksa kode barang agar tidak sama dengan barang lain
+        $cek = mysqli_prepare(
+            $conn,
+            "SELECT id_barang FROM barang WHERE kode_barang = ? AND id_barang != ?"
+        );
+        mysqli_stmt_bind_param($cek, "si", $kode_barang, $id);
+        mysqli_stmt_execute($cek);
+
+        $hasilCek = mysqli_stmt_get_result($cek);
+
+        if (mysqli_num_rows($hasilCek) > 0) {
+            $errors[] = "Kode barang sudah digunakan oleh barang lain.";
+        }
+    }
+
+    if (empty($errors)) {
+        $tanggalDB = $tanggal_pengadaan === '' ? null : $tanggal_pengadaan;
+        $jumlah = (int) $jumlah;
+
+        $update = mysqli_prepare(
+            $conn,
+            "UPDATE barang SET
+                kode_barang = ?,
+                nama_barang = ?,
+                kategori = ?,
+                jumlah = ?,
+                kondisi = ?,
+                lokasi = ?,
+                tanggal_pengadaan = ?
+             WHERE id_barang = ?"
+        );
+
+        mysqli_stmt_bind_param(
+            $update,
+            "sssisssi",
+            $kode_barang,
+            $nama_barang,
+            $kategori,
+            $jumlah,
+            $kondisi,
+            $lokasi,
+            $tanggalDB,
+            $id
+        );
+
+        if (mysqli_stmt_execute($update)) {
+            $_SESSION['success'] = "Data barang berhasil diperbarui!";
+            header("Location: index.php");
+            exit;
+        } else {
+            $errors[] = "Gagal memperbarui data barang.";
+        }
+    }
+
+    // Pertahankan data yang sudah diketik jika validasi gagal
+    $barang = [
+        'id_barang' => $id,
+        'kode_barang' => $kode_barang,
+        'nama_barang' => $nama_barang,
+        'kategori' => $kategori,
+        'jumlah' => $jumlah,
+        'kondisi' => $kondisi,
+        'lokasi' => $lokasi,
+        'tanggal_pengadaan' => $tanggal_pengadaan
+    ];
+}
+?>
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -101,44 +229,37 @@
             Perbarui informasi barang inventaris organisasi.
         </p>
 
-        <?php $errors = session()->getFlashdata('errors'); ?>
-
         <?php if (!empty($errors)): ?>
             <div class="errors">
                 <ul>
                     <?php foreach ($errors as $error): ?>
-                        <li><?= esc($error) ?></li>
+                        <li><?= e($error) ?></li>
                     <?php endforeach; ?>
                 </ul>
             </div>
         <?php endif; ?>
 
-        <form action="<?= site_url('barang/update/' . $barang['id_barang']) ?>"
-              method="post">
-            <?= csrf_field() ?>
+        <form action="edit.php?id=<?= e($id) ?>" method="post">
 
             <div class="form-group">
                 <label for="kode_barang">Kode Barang</label>
                 <input type="text" id="kode_barang" name="kode_barang"
-                    value="<?= esc(old('kode_barang', $barang['kode_barang'])) ?>"
-                    required>
+                    value="<?= e($barang['kode_barang']) ?>" required>
             </div>
 
             <div class="form-group">
                 <label for="nama_barang">Nama Barang</label>
                 <input type="text" id="nama_barang" name="nama_barang"
-                    value="<?= esc(old('nama_barang', $barang['nama_barang'])) ?>"
-                    required>
+                    value="<?= e($barang['nama_barang']) ?>" required>
             </div>
 
             <div class="form-group">
                 <label for="kategori">Kategori</label>
-                <?php $kategoriTerpilih = old('kategori', $barang['kategori']); ?>
                 <select id="kategori" name="kategori" required>
                     <?php foreach (['Elektronik', 'Perlengkapan Kantor', 'Peralatan Kegiatan', 'Furnitur', 'Lainnya'] as $kategori): ?>
-                        <option value="<?= esc($kategori) ?>"
-                            <?= $kategoriTerpilih === $kategori ? 'selected' : '' ?>>
-                            <?= esc($kategori) ?>
+                        <option value="<?= e($kategori) ?>"
+                            <?= $barang['kategori'] === $kategori ? 'selected' : '' ?>>
+                            <?= e($kategori) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -147,19 +268,16 @@
             <div class="form-group">
                 <label for="jumlah">Jumlah Barang</label>
                 <input type="number" id="jumlah" name="jumlah"
-                    min="0"
-                    value="<?= esc(old('jumlah', $barang['jumlah'])) ?>"
-                    required>
+                    min="0" value="<?= e($barang['jumlah']) ?>" required>
             </div>
 
             <div class="form-group">
                 <label for="kondisi">Kondisi Barang</label>
-                <?php $kondisiTerpilih = old('kondisi', $barang['kondisi']); ?>
                 <select id="kondisi" name="kondisi" required>
                     <?php foreach (['Baik', 'Rusak Ringan', 'Rusak Berat'] as $kondisi): ?>
-                        <option value="<?= esc($kondisi) ?>"
-                            <?= $kondisiTerpilih === $kondisi ? 'selected' : '' ?>>
-                            <?= esc($kondisi) ?>
+                        <option value="<?= e($kondisi) ?>"
+                            <?= $barang['kondisi'] === $kondisi ? 'selected' : '' ?>>
+                            <?= e($kondisi) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -168,15 +286,14 @@
             <div class="form-group">
                 <label for="lokasi">Lokasi Penyimpanan</label>
                 <input type="text" id="lokasi" name="lokasi"
-                    value="<?= esc(old('lokasi', $barang['lokasi'])) ?>"
-                    required>
+                    value="<?= e($barang['lokasi']) ?>" required>
             </div>
 
             <div class="form-group">
                 <label for="tanggal_pengadaan">Tanggal Pengadaan</label>
                 <input type="date" id="tanggal_pengadaan"
                     name="tanggal_pengadaan"
-                    value="<?= esc(old('tanggal_pengadaan', $barang['tanggal_pengadaan'] ?? '')) ?>">
+                    value="<?= e($barang['tanggal_pengadaan'] ?? '') ?>">
             </div>
 
             <div class="actions">
@@ -184,7 +301,7 @@
                     Simpan Perubahan
                 </button>
 
-                <a href="<?= site_url('barang') ?>" class="btn btn-back">
+                <a href="index.php" class="btn btn-back">
                     Kembali
                 </a>
             </div>

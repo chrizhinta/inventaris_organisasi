@@ -1,7 +1,8 @@
+
 <?php
 
 function validasiBarang($nama, $jumlah, $lokasi) {
-    if (empty($nama) || empty($lokasi)) {
+    if (empty(trim($nama)) || empty(trim($lokasi))) {
         return false;
     }
 
@@ -15,8 +16,12 @@ function validasiBarang($nama, $jumlah, $lokasi) {
 $pengujian = [
     "Data barang valid" => validasiBarang("Laptop", 5, "Sekretariat") === true,
     "Nama barang kosong" => validasiBarang("", 5, "Sekretariat") === false,
+    "Nama barang hanya spasi" => validasiBarang("   ", 5, "Sekretariat") === false,
     "Jumlah barang nol" => validasiBarang("Laptop", 0, "Sekretariat") === false,
-    "Lokasi barang kosong" => validasiBarang("Laptop", 5, "") === false
+    "Jumlah barang negatif" => validasiBarang("Laptop", -2, "Sekretariat") === false,
+    "Jumlah barang bukan angka" => validasiBarang("Laptop", "abc", "Sekretariat") === false,
+    "Lokasi barang kosong" => validasiBarang("Laptop", 5, "") === false,
+    "Lokasi barang hanya spasi" => validasiBarang("Laptop", 5, "   ") === false
 ];
 
 $gagal = 0;
@@ -38,4 +43,3 @@ echo "Total pengujian: " . count($pengujian) . "\n";
 echo "Pengujian gagal: $gagal\n";
 
 exit($gagal > 0 ? 1 : 0);
-
