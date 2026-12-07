@@ -68,6 +68,8 @@ $query = mysqli_query($conn, "SELECT * FROM barang ORDER BY id DESC");
         </div>
     </div>
 </div>
-
+<footer class="text-center text-muted py-3 mt-4">
+    <p>&copy; 2026 Inventaris Organisasi. All Rights Reserved.</p>
+</footer>
 </body>
 </html>
